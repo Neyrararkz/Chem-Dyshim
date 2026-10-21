@@ -1,122 +1,64 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useState } from 'react';
+import { searchCity, getWeather, getAir } from './api/openMeteo';
+import { pm25Level, advice } from './utils/air';
+import './App.css';
 
-function App() {
-  const [count, setCount] = useState(0)
+export default function App() {
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('idle'); // idle | loading | success | error
+  const [error, setError] = useState('');
+  const [data, setData] = useState(null);
+
+  async function handleSearch(e) {
+    e.preventDefault();
+    if (!query.trim()) return;
+    setStatus('loading');
+    try {
+      const cities = await searchCity(query.trim());
+      if (cities.length === 0) throw new Error('Город не найден');
+      const c = cities[0];
+      const [w, a] = await Promise.all([
+        getWeather(c.latitude, c.longitude),
+        getAir(c.latitude, c.longitude),
+      ]);
+      setData({ city: c, weather: w.current, air: a.current });
+      setStatus('success');
+    } catch (err) {
+      setError(err.message);
+      setStatus('error');
+    }
+  }
+
+  const level = data ? pm25Level(data.air.pm2_5) : null;
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
+    <main className="app">
+      <h1>Чем дышим</h1>
+      <form onSubmit={handleSearch}>
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Алматы" />
+        <button type="submit">Найти</button>
+      </form>
+
+      {status === 'idle' && <p className="hint">Введите город, чтобы узнать погоду и воздух.</p>}
+      {status === 'loading' && <p className="hint">Загрузка…</p>}
+      {status === 'error' && <p className="error">{error}</p>}
+      {status === 'success' && (
+        <section className={`card ${level}`}>
+          <h2>
+            {data.city.name}
+            <span>{data.city.admin1}</span>
+          </h2>
+          <div className="temp">{Math.round(data.weather.temperature_2m)}°</div>
+          <p className="muted">
+            Ощущается как {Math.round(data.weather.apparent_temperature)}° · ветер {data.weather.wind_speed_10m} км/ч
           </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+          <div className="pm">
+            <div><small>PM2.5</small><b>{data.air.pm2_5}</b></div>
+            <div><small>PM10</small><b>{data.air.pm10}</b></div>
+          </div>
+          <p className="advice">{advice(level)}</p>
+        </section>
+      )}
+    </main>
+  );
 }
-
-export default App
